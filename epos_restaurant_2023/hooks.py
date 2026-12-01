@@ -186,6 +186,11 @@ doc_events = {
     "Product Category": {
         "before_save": "epos_restaurant_2023.api.emenu_integration.sync.set_emenu_integration_id",
     },
+    "POS Menu": {
+        "before_save": "epos_restaurant_2023.api.emenu_integration.sync.set_emenu_integration_id",
+        "on_update": "epos_restaurant_2023.api.emenu_integration.sync.enqueue_menu_emenu_sync",
+        "after_rename": "epos_restaurant_2023.api.emenu_integration.sync.enqueue_menu_emenu_sync",
+    },
     "Table Group": {
         "before_save": "epos_restaurant_2023.api.emenu_integration.sync.set_emenu_integration_id",
         "on_update": "epos_restaurant_2023.api.emenu_integration.sync.enqueue_table_emenu_sync",

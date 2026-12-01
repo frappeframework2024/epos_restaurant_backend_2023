@@ -31,9 +31,14 @@ def sync_product_to_emenu():
 
 @frappe.whitelist(methods=["POST"])
 def sync_product_to_menu():
-    # return _prepare_product_prices()
-    # return prepare_product()
+    # Serialize manual and automatic snapshots, reading current state only after
+    # acquiring the lock so an older menu layout cannot arrive after a newer one.
+    cache = frappe.cache()
+    with cache.lock(cache.make_key("emenu:catalog-sync"), timeout=300, blocking_timeout=120):
+        return _sync_catalog_to_emenu()
 
+
+def _sync_catalog_to_emenu():
     api_url, api_key = _emenu_connection()
     _validate_integration_id("Product", "integration_id")
     _validate_integration_id("Product Category", "integration_id")
@@ -252,6 +257,22 @@ def _table_sync_id(doctype, row, used_ids):
         frappe.throw(f"The integration_id for {doctype} {escape(name)} is used by another record in this sync.")
     used_ids.add(canonical)
     return canonical
+
+
+def enqueue_menu_emenu_sync(doc, method=None, old_name=None, new_name=None, merge=False):
+    if not frappe.conf.get("emenu_integration") or doc.flags.get("ignore_on_update"):
+        return
+    if method == "after_rename" and doc.flags.get("ignore_after_rename"):
+        return
+    # on_update runs for both inserts and saves. Renames have their own event.
+    # Send the complete catalog: parent changes and is_emenu changes also affect
+    # descendants and product links, including the synthetic root sections.
+    frappe.enqueue(
+        sync_product_to_menu,
+        queue="default",
+        timeout=600,
+        enqueue_after_commit=True,
+    )
 
 
 def enqueue_product_emenu_sync(doc, method=None):
