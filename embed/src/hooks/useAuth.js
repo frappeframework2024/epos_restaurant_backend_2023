@@ -7,6 +7,29 @@ const currentUserProfileError = ref('')
 
 
 export function useAuth() {
+    async function login(username, password) {
+        const frappe = new FrappeApp();
+        await frappe.auth().loginWithUsernamePassword({
+            username,
+            password,
+            device: 'Table Booking'
+        });
+
+        const user = await frappe.auth().getLoggedInUser();
+        if (!user || user === 'Guest') {
+            throw new Error('The login was not authenticated. Please check your credentials and try again.');
+        }
+
+        currentLoginUsername.value = user;
+        isAuthorize.value = true;
+        try {
+            await refreshCurrentUserProfile();
+        } catch (error) {
+            console.error('Unable to load Employee profile:', error);
+        }
+        return user;
+    }
+
     async function logout() {
         const frappe = new FrappeApp();
         await frappe.auth().logout();
@@ -18,27 +41,29 @@ export function useAuth() {
 
     async function checkUserLogin(){
         const frappe = new FrappeApp();
-       const auth = frappe.auth()
-       
-        await auth
-            .getLoggedInUser()
-            .then(async (user) =>{
-                currentLoginUsername.value = user;
-                isAuthorize.value = true;
-                try {
-                    await refreshCurrentUserProfile();
-                } catch (error) {
-                    console.error('Unable to load Employee profile:', error);
-                }
-            })
-            .catch((error) => {
-                if(error.httpStatus == 403){
-                    isAuthorize.value = false;
-                }
-                
-            });
+        try {
+            const user = await frappe.auth().getLoggedInUser();
+            if (!user || user === 'Guest') {
+                currentLoginUsername.value = undefined;
+                currentUserProfile.value = null;
+                isAuthorize.value = false;
+                return false;
+            }
 
-      
+            currentLoginUsername.value = user;
+            isAuthorize.value = true;
+            try {
+                await refreshCurrentUserProfile();
+            } catch (error) {
+                console.error('Unable to load Employee profile:', error);
+            }
+            return true;
+        } catch {
+            currentLoginUsername.value = undefined;
+            currentUserProfile.value = null;
+            isAuthorize.value = false;
+            return false;
+        }
     }
 
     async function refreshCurrentUserProfile() {
@@ -61,6 +86,7 @@ export function useAuth() {
         currentLoginUsername,
         currentUserProfile,
         currentUserProfileError,
+        login,
         checkUserLogin,
         refreshCurrentUserProfile,
         logout

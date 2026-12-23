@@ -1,5 +1,7 @@
 <template>
+  <BookingLoginScreen v-if="!isAuthorize" />
   <div
+    v-else
     class="booking-app"
     :class="{
       'theme-dark': effectiveTheme === 'dark',
@@ -309,6 +311,7 @@ import LiveFloorPlan from './features/floor-plan/LiveFloorPlan.vue'
 import FloorPlanDesigner from './features/floor-design/FloorPlanDesigner.vue'
 import BookingSettings from './features/settings/BookingSettings.vue'
 import BookingDialog from './components/BookingDialog.vue'
+import BookingLoginScreen from './components/BookingLoginScreen.vue'
 import SaleReceiptDialog from './components/SaleReceiptDialog.vue'
 import ThemedSelect from './components/ThemedSelect.vue'
 import { useTableBooking } from './composables/useTableBooking.js'
@@ -319,6 +322,7 @@ const receiptSale = ref(null)
 const route = useRoute()
 const router = useRouter()
 const {
+  isAuthorize,
   currentLoginUsername,
   currentUserProfile,
   currentUserProfileError,
@@ -581,7 +585,6 @@ async function logoutFromFrappe() {
   logoutPending.value = true
   try {
     await logout()
-    window.location.assign('/login')
   } catch (error) {
     console.error('Unable to log out of Frappe:', error)
     profileLogoutError.value = 'Unable to log out. Please try again.'
@@ -618,7 +621,9 @@ watch(sidebarCollapsed, collapsed => {
   window.localStorage.setItem(sidebarStorageKey, String(collapsed))
 }, { flush: 'sync' })
 onMounted(() => {
-  model.loadBusinessBranches().catch(error => console.error('Unable to load Table Booking data:', error))
+  if (isAuthorize.value) {
+    model.loadBusinessBranches().catch(error => console.error('Unable to load Table Booking data:', error))
+  }
   document.addEventListener('pointerdown', handleProfileOutsidePointerDown)
   const savedThemeMode = window.localStorage.getItem(themeStorageKey)
   if (themeOptions.some(option => option.value === savedThemeMode)) {
@@ -631,6 +636,11 @@ onMounted(() => {
   colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
   syncTheme()
   colorSchemeQuery.addEventListener('change', syncTheme)
+})
+watch(isAuthorize, authenticated => {
+  if (authenticated) {
+    model.loadBusinessBranches().catch(error => console.error('Unable to load Table Booking data:', error))
+  }
 })
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handleProfileOutsidePointerDown)
