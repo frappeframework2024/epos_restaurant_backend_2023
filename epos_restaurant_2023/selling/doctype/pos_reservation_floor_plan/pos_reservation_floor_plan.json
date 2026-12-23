@@ -1,0 +1,114 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-12-10 10:06:14.109236",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "table_group",
+  "table_id",
+  "table_number",
+  "column_break_wtek",
+  "x",
+  "y",
+  "h",
+  "w",
+  "column_break_cyun",
+  "x_percentage",
+  "y_percentage"
+ ],
+ "fields": [
+  {
+   "fieldname": "table_id",
+   "fieldtype": "Link",
+   "label": "Table",
+   "options": "Tables Number"
+  },
+  {
+   "fetch_from": "table_id.tbl_number",
+   "fieldname": "table_number",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Table Number"
+  },
+  {
+   "fetch_from": "table_id.tbl_group",
+   "fieldname": "table_group",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Table Group",
+   "options": "Table Group"
+  },
+  {
+   "fieldname": "column_break_wtek",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "x",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "x"
+  },
+  {
+   "fieldname": "y",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "y"
+  },
+  {
+   "fieldname": "h",
+   "fieldtype": "Int",
+   "label": "h"
+  },
+  {
+   "fieldname": "w",
+   "fieldtype": "Int",
+   "label": "w"
+  },
+  {
+   "fieldname": "x_percentage",
+   "fieldtype": "Percent",
+   "label": "x percentage"
+  },
+  {
+   "fieldname": "y_percentage",
+   "fieldtype": "Percent",
+   "label": "y percentage"
+  },
+  {
+   "fieldname": "column_break_cyun",
+   "fieldtype": "Column Break"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-14 11:33:47.023472",
+ "modified_by": "Administrator",
+ "module": "Selling",
+ "name": "POS Reservation Floor Plan",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Sales User",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

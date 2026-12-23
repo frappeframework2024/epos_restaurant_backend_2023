@@ -6,9 +6,19 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 
 PRINT_SERVER_PORT = 19100
-PRINT_SERVER_CACHE_KEY = "epos_restaurant_print_server_url"
+PRINT_SERVER_CACHE_KEY =  f"{frappe.local.site}:epos_restaurant_print_server_url"
 PRINT_SERVER_CACHE_SECONDS = 24 * 60 * 60
 RETRY_TIMEOUT =[5,15,30]
+
+
+@frappe.whitelist()
+def testme(url=None):
+    url = (url or "").strip()
+    return url or "not set"
+
+@frappe.whitelist()
+def testme2():
+    return testme(url=" ")
 
 
 def _normalize_print_server_url(url):
@@ -91,6 +101,7 @@ def _find_print_server_url():
 
 
 def get_print_server_url():
+   
     configured_url = _normalize_print_server_url(frappe.conf.get("print_server_url"))
     if configured_url:
         return configured_url
@@ -133,6 +144,8 @@ def _mark_success_jobs(success_jobs,retry= 0,print_server_url=""):
 
 
 def _mark_failed_jobs(failed_jobs, retry = 0, failed_jobs_data=None,print_server_url=""):
+    if (print_server_url or "") =="":
+        print_server_url = frappe.conf.get("print_server_url")
     for j in failed_jobs:
         sql="update `tabPrint Queue` set status = 'Fail',retry=%(retry)s, error_text=%(error)s,print_server_url=%(print_server_url)s where name = %(name)s"
         frappe.db.sql(sql,{"name":j.get("print_queue"),"retry":retry,"error":j.get("error"),"print_server_url":print_server_url})
@@ -178,6 +191,7 @@ def _request_print(data,print_server_url=None):
 
 def process_print(data=None,retry = 0,print_server_url=None, run_commit = True):
     # data is list of print queue
+    print_server_url = (print_server_url or "").strip()
     
     if isinstance(data,dict):
         data = [data]

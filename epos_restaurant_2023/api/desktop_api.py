@@ -1,5 +1,6 @@
 import numpy as np
 import json
+from html.parser import HTMLParser
 from PIL import Image
 from epos_restaurant_2023.api.product import get_product_by_menu
 from epos_restaurant_2023.api.api import get_system_settings
@@ -13,6 +14,131 @@ from epos_restaurant_2023.api.printing import (
     generate_qrcode_base64
     )
 import frappe
+
+
+class _ReceiptSpreadsheetParser(HTMLParser):
+    _BLOCK_TAGS = {
+        "address", "article", "blockquote", "center", "div", "footer", "h1", "h2",
+        "h3", "h4", "h5", "h6", "header", "li", "p", "pre", "section"
+    }
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.rows = []
+        self._row = None
+        self._cell = None
+        self._outside_text = []
+        self._outside_bold = False
+        self._outside_alignment = "left"
+        self._skip_tags = []
+
+    @staticmethod
+    def _normalize_text(value):
+        return "\n".join(" ".join(line.split()) for line in value.splitlines()).strip()
+
+    @staticmethod
+    def _alignment(attributes):
+        values = dict(attributes)
+        alignment = values.get("align", "").lower()
+        for rule in values.get("style", "").split(";"):
+            key, separator, value = rule.partition(":")
+            if separator and key.strip().lower() == "text-align":
+                alignment = value.strip().lower()
+                break
+        return alignment if alignment in {"left", "center", "right"} else ""
+
+    def _flush_outside_text(self):
+        value = self._normalize_text("".join(self._outside_text))
+        if value:
+            self.rows.append([{
+                "value": value,
+                "bold": self._outside_bold,
+                "alignment": self._outside_alignment
+            }])
+        self._outside_text = []
+        self._outside_bold = False
+        self._outside_alignment = "left"
+
+    def _flush_cell(self):
+        if self._cell is None:
+            return
+        self._cell["value"] = self._normalize_text("".join(self._cell.pop("text")))
+        self._row.append(self._cell)
+        self._cell = None
+
+    def _flush_row(self):
+        self._flush_cell()
+        if self._row is not None and any(cell["value"] for cell in self._row):
+            self.rows.append(self._row)
+        self._row = None
+
+    def handle_starttag(self, tag, attrs):
+        if self._skip_tags:
+            if tag in {"script", "style"}:
+                self._skip_tags.append(tag)
+            return
+        if tag in {"script", "style"}:
+            self._skip_tags.append(tag)
+            return
+
+        attributes = dict(attrs)
+        if tag == "tr":
+            self._flush_outside_text()
+            self._flush_row()
+            self._row = []
+        elif tag in {"td", "th"}:
+            if self._row is None:
+                self._row = []
+            self._flush_cell()
+            self._cell = {
+                "text": [],
+                "bold": tag == "th",
+                "alignment": self._alignment(attrs) or "left"
+            }
+        elif tag == "br":
+            self.handle_data("\n")
+        elif tag == "img" and attributes.get("alt"):
+            self.handle_data(attributes["alt"])
+        elif self._cell is not None and (
+            tag in {"b", "strong", "h1", "h2", "h3", "h4", "h5", "h6"}
+        ):
+            self._cell["bold"] = True
+        elif self._cell is None and self._row is None and tag in {"b", "strong"}:
+            self._outside_bold = True
+        elif self._cell is None and self._row is None and tag in self._BLOCK_TAGS:
+            self._flush_outside_text()
+            if tag in {"h1", "h2", "h3", "h4", "h5", "h6"} or tag in {"b", "strong"}:
+                self._outside_bold = True
+            alignment = self._alignment(attrs)
+            if alignment:
+                self._outside_alignment = alignment
+
+    def handle_endtag(self, tag):
+        if self._skip_tags:
+            if tag == self._skip_tags[-1]:
+                self._skip_tags.pop()
+            return
+        if tag in {"td", "th"}:
+            self._flush_cell()
+        elif tag == "tr":
+            self._flush_row()
+        elif self._cell is None and self._row is None and tag in self._BLOCK_TAGS:
+            self._flush_outside_text()
+
+    def handle_data(self, data):
+        if self._skip_tags:
+            return
+        if self._cell is not None:
+            self._cell["text"].append(data)
+        else:
+            self._outside_text.append(data)
+
+    def close(self):
+        super().close()
+        self._flush_row()
+        self._flush_outside_text()
+
+
 @frappe.whitelist()
 def dome():
     return print_from_print_format(data = {
@@ -45,9 +171,180 @@ def get_bill_template_api(name,template,seat_number = "", reprint=0):
     if not frappe.db.exists("Sale",name):
         return ""    
     doc = frappe.get_doc("Sale", name) 
-    data_template,css = frappe.db.get_value("POS Receipt Template",template,["template","style"])
+    data_template,css,width,fixed_height = frappe.db.get_value(
+        "POS Receipt Template",template,["template","style","width","fixed_height"]
+    )
     html= frappe.render_template(data_template, get_print_context(doc=doc,seat_number=seat_number, reprint=reprint))
-    return {"html":html,"css":css}    
+    return {"html":html,"css":css,"width":width,"fixed_height":fixed_height}
+
+
+def _get_closed_sale_receipt_data(name):
+    if not frappe.db.exists("Sale", name):
+        frappe.throw("Sale not found.")
+
+    sale = frappe.get_doc("Sale", name)
+    if not frappe.has_permission("Sale", "read", doc=sale):
+        frappe.throw("You do not have permission to export this Sale.", frappe.PermissionError)
+
+    status = str(sale.get("sale_status") or sale.get("status") or "").lower().replace("-", " ").replace("_", " ")
+    is_closed = bool(sale.get("closed_date")) or int(sale.docstatus or 0) == 1
+    is_closed = is_closed or "closed" in status or "check out" in status
+    if not is_closed:
+        frappe.throw("Receipt actions are available only for closed Sales.")
+
+    profile_name = str(sale.get("pos_profile") or "").strip()
+    if not profile_name:
+        frappe.throw("The Sale has no POS Profile.")
+    profile = frappe.get_cached_doc("POS Profile", profile_name)
+    setting_name = str(profile.get("default_pos_receipt") or "").strip()
+    if not setting_name:
+        frappe.throw("The POS Profile has no Default POS Receipt configured.")
+    setting = frappe.get_cached_doc("POS Print Format Setting", setting_name)
+    template_name = str(setting.get("pos_receipt_template") or "").strip()
+    if not template_name:
+        frappe.throw("The Default POS Receipt has no POS Receipt Template configured.")
+    template = frappe.get_cached_doc("POS Receipt Template", template_name)
+    return sale, setting, template
+
+
+@frappe.whitelist()
+def download_closed_sale_receipt_pdf(name):
+    from epos_restaurant_2023.api.pdf import get_pdf
+
+    sale, setting, template = _get_closed_sale_receipt_data(name)
+    rendered = frappe.render_template(
+        template.template,
+        get_print_context(doc=sale)
+    )
+    css = template.style or ""
+    margins = {
+        "right": max(float(setting.receipt_margin_right or 0), 3),
+        "left": max(float(setting.receipt_margin_left or 0), 3)
+    }
+    width_in = float(setting.receipt_width or 0) or 3.14
+    height_in = float(setting.receipt_height or 0) or 11.69
+    page_width_mm = width_in * 25.4
+    page_height_mm = height_in * 25.4
+    template_width_px = max(float(template.width or 570), 1)
+    print_scale = min(
+        1,
+        max(
+            0.01,
+            (page_width_mm - margins["left"] - margins["right"]) * 96 / 25.4 / template_width_px
+        )
+    )
+    page_css = (
+        f"@page {{ size: {page_width_mm}mm {page_height_mm}mm; margin: 0 "
+        f"{margins['right']}mm 0 {margins['left']}mm; }}\n"
+        "html, body { height: auto !important; min-height: 0 !important; margin: 0 !important; }\n"
+        f"@media print {{ body {{ box-sizing: content-box !important; width: {template_width_px}px !important; "
+        "max-width: none !important; padding: 0 !important; } "
+        "body > :first-child { margin-top: 0 !important; } }\n"
+        "html, body, body * { overflow: visible !important; }"
+    )
+    html = (
+        "<!doctype html><html><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        f"<base href='{frappe.utils.get_url()}/'>"
+        f"<style>{css}\n{page_css}</style></head><body>{rendered}</body></html>"
+    )
+    options = {
+        "margin-top": "0mm",
+        "margin-right": f"{margins['right']}mm",
+        "margin-bottom": "0mm",
+        "margin-left": f"{margins['left']}mm",
+        "disable-smart-shrinking": None,
+        "no-outline": None,
+        "print-media-type": None,
+        "page-width": f"{page_width_mm}mm",
+        "page-height": f"{page_height_mm}mm",
+        "zoom": str(print_scale)
+    }
+    pdf = get_pdf(html, options=options)
+    frappe.local.response.filename = f"{sale.name}.pdf"
+    frappe.local.response.filecontent = pdf
+    frappe.local.response.type = "download"
+
+
+@frappe.whitelist()
+def download_closed_sale_receipt_excel(name):
+    from io import BytesIO
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.page import PageMargins
+
+    sale, setting, template = _get_closed_sale_receipt_data(name)
+    rendered = frappe.render_template(
+        template.template,
+        get_print_context(doc=sale, reprint=1)
+    )
+    width_in = float(setting.receipt_width or 0) or 3.14
+    height_in = float(setting.receipt_height or 0) or 11.69
+    margins = {
+        "top": max(float(setting.receipt_margin_top or 0), 3),
+        "right": max(float(setting.receipt_margin_right or 0), 3),
+        "bottom": max(float(setting.receipt_margin_bottom or 0), 3),
+        "left": max(float(setting.receipt_margin_left or 0), 3)
+    }
+    parser = _ReceiptSpreadsheetParser()
+    parser.feed(rendered)
+    parser.close()
+
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "Receipt"
+    worksheet.sheet_view.showGridLines = False
+    worksheet.page_setup.orientation = "portrait"
+    worksheet.page_setup.paperWidth = f"{width_in}in"
+    worksheet.page_setup.paperHeight = f"{height_in}in"
+    worksheet.page_setup.fitToWidth = 1
+    worksheet.page_setup.fitToHeight = 0
+    worksheet.sheet_properties.pageSetUpPr.fitToPage = True
+    worksheet.page_margins = PageMargins(
+        left=margins["left"] / 25.4,
+        right=margins["right"] / 25.4,
+        top=0,
+        bottom=0,
+        header=0,
+        footer=0
+    )
+
+    rows = parser.rows or [[{"value": sale.name, "bold": True, "alignment": "left"}]]
+    for row_index, row in enumerate(rows, start=1):
+        for column_index, item in enumerate(row, start=1):
+            cell = worksheet.cell(row=row_index, column=column_index, value=item["value"])
+            cell.data_type = "s"
+            cell.font = Font(name="Arial", size=10, bold=item["bold"])
+            cell.alignment = Alignment(
+                horizontal=item["alignment"],
+                vertical="center",
+                wrap_text=True
+            )
+        if len(row) == 1 and row[0]["bold"]:
+            worksheet.row_dimensions[row_index].height = 18
+
+    column_count = max(len(row) for row in rows)
+    for column_index in range(1, column_count + 1):
+        max_length = max(
+            (len(line) for row in rows if len(row) >= column_index
+             for line in row[column_index - 1]["value"].splitlines()),
+            default=10
+        )
+        max_width = 48 if column_count == 1 else 30
+        worksheet.column_dimensions[get_column_letter(column_index)].width = min(
+            max(max_length + 2, 10),
+            max_width
+        )
+
+    worksheet.print_area = f"A1:{get_column_letter(column_count)}{len(rows)}"
+    output = BytesIO()
+    workbook.save(output)
+    frappe.local.response.filename = f"{sale.name}.xlsx"
+    frappe.local.response.filecontent = output.getvalue()
+    frappe.local.response.content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    frappe.local.response.type = "download"
+
 
 ## WINDOW SERVER PRINTING GENERATE HTML
 @frappe.whitelist(allow_guest=True, methods="POST")

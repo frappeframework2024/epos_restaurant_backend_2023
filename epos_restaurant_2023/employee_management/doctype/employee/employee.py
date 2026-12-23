@@ -118,6 +118,70 @@ class Employee(Document):
 	# def on_trash(self):
 	# 	frappe.throw("delete me")
 
+def _get_current_user_employee():
+	user = frappe.session.user
+	if user == "Guest":
+		frappe.throw(_("Please log in to view your employee profile."))
+
+	employees = frappe.get_all(
+		"Employee",
+		filters={"user_id": user},
+		fields=["name", "employee_code", "employee_name", "username", "photo", "phone_number_1", "email_address", "position"],
+		limit_page_length=2,
+	)
+	if len(employees) > 1:
+		frappe.throw(_("More than one Employee is linked to your account. Please contact an administrator."))
+	return employees[0] if employees else None
+
+
+@frappe.whitelist()
+def get_my_profile():
+	return _get_current_user_employee()
+
+
+@frappe.whitelist(methods="POST")
+def update_my_profile(full_name, username=None):
+	if username is not None and frappe.session.user == "Administrator":
+		frappe.throw(_("Administrator users cannot change their username."))
+	if not isinstance(full_name, str):
+		frappe.throw(_("Enter a valid full name."))
+	full_name = full_name.strip()
+	if not full_name:
+		frappe.throw(_("Full name is required."))
+	if len(full_name) > 140:
+		frappe.throw(_("Full name cannot exceed 140 characters."))
+	if username is not None:
+		if not isinstance(username, str):
+			frappe.throw(_("Enter a valid username."))
+		username = username.strip()
+		if not username:
+			frappe.throw(_("Username is required."))
+		if any(character.isspace() for character in username):
+			frappe.throw(_("Username cannot contain spaces."))
+		if len(username) > 140:
+			frappe.throw(_("Username cannot exceed 140 characters."))
+
+	profile = _get_current_user_employee()
+	if not profile:
+		frappe.throw(_("No Employee profile is linked to your account."))
+
+	employee = frappe.get_doc("Employee", profile["name"])
+	employee.employee_name = full_name
+	if username is not None:
+		employee.username = username
+	employee.flags.ignore_permissions = True
+	employee.flags.ignore_on_update = True
+	employee.save()
+
+	user = frappe.get_doc("User", frappe.session.user)
+	user.first_name = full_name
+	if username is not None:
+		user.username = username
+	user.save(ignore_permissions=True)
+
+	return _get_current_user_employee()
+
+
 @frappe.whitelist()
 def get_current_employee_info():
 	employee_info = frappe.db.sql("select * from `tabEmployee` where user_id='{}'".format(str(frappe.session.user)),as_dict=1)

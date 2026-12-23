@@ -606,13 +606,14 @@ def get_system_settings(pos_profile="", device_name=''):
     bus = frappe.get_doc("Business Branch", pos_station.business_branch)
     property_code = bus.property_code or ""
     print_server_url = frappe.conf.get("print_server_url")
-    
+    pos_station =json.loads( frappe.as_json(pos_station)) 
     if print_server_url:
-        pos_station =json.loads( frappe.as_json(pos_station))
         pos_station["print_server_url"] = pos_station.get("web_socket_print_url") or print_server_url
         if pos_station.get("web_socket_print_url"):
             del pos_station["web_socket_print_url"]
-
+    else:
+        pos_station["print_server_url"] = pos_station.get("web_socket_print_url")
+        print_server_url = pos_station.get("web_socket_print_url")
 
     data={
         "app_name":doc.epos_app_name,
@@ -1281,10 +1282,44 @@ def update_cancel_print_request(data):
 
     return True
 
-def get_pos_reservations(date = None):
-    current_date = frappe.utils.nowdate()
-    if  date:
-        current_date = date
+def get_reservation_table_ids(reservation_names):
+    reservation_names = tuple(dict.fromkeys(name for name in reservation_names if name))
+    if not reservation_names:
+        return {}
+
+    reservation_tables = frappe.db.sql(
+        """
+        select parent, table_id
+        from `tabPOS Reservation Tables`
+        where parent in %(parents)s
+            and parenttype = 'POS Reservation'
+            and parentfield = 'tables'
+            and coalesce(table_id, '') != ''
+        """,
+        {"parents": reservation_names},
+        as_dict=1,
+    )
+    table_ids_by_reservation = {}
+    for row in reservation_tables:
+        table_ids_by_reservation.setdefault(row.parent, []).append(row.table_id)
+    return table_ids_by_reservation
+
+
+def attach_reservation_table_ids(sales):
+    table_ids_by_reservation = get_reservation_table_ids(
+        sale.get("from_reservation") for sale in sales
+    )
+    for sale in sales:
+        reservation_name = sale.get("from_reservation")
+        if reservation_name:
+            table_ids = [sale.get("table_id")]
+            table_ids.extend(table_ids_by_reservation.get(reservation_name, []))
+            sale["reservation_table_ids"] = list(dict.fromkeys(table_ids))
+
+
+def get_pos_reservations(date_from=None, date_to=None):
+    date_from = date_from or date_to or frappe.utils.nowdate()
+    date_to = date_to or date_from
     ## reseravtion table status
     sql = """
     select 
@@ -1317,15 +1352,33 @@ def get_pos_reservations(date = None):
         and rs.docstatus = 1
         and rs.reservation_status in ('Confirmed')
         and coalesce(rs.table_id ,'') != ''
-        and date(rs.arrival_date) = %(working_date)s
+        and date(rs.arrival_date) between %(date_from)s and %(date_to)s
     """
    
-    reservations = frappe.db.sql(sql,{"working_date": current_date}, as_dict=1)
-    return  reservations
+    reservations = frappe.db.sql(
+        sql,
+        {"date_from": date_from, "date_to": date_to},
+        as_dict=1,
+    )
+    if reservations:
+        table_ids_by_reservation = get_reservation_table_ids(
+            reservation.name for reservation in reservations
+        )
+        for reservation in reservations:
+            table_ids = [reservation.table_id]
+            table_ids.extend(table_ids_by_reservation.get(reservation.name, []))
+            reservation["reservation_table_ids"] = list(dict.fromkeys(table_ids))
+
+    return reservations
 
 @frappe.whitelist(methods="POST")
 def get_sale_list_table_badge(data):
     pos_profile = frappe.get_doc("POS Profile",data["pos_profile"])
+    cashier_shift = get_current_cashier_shift(data["pos_profile"])
+    current_date = frappe.utils.nowdate()
+    requested_date = data.get("date")
+    reservation_date_from = requested_date or (cashier_shift or {}).get("posting_date") or current_date
+    reservation_date_to = requested_date or current_date
     if len(pos_profile.sale_view_by_pos_profile) > 0:
         data["pos_profile"] = [d.pos_profile for d in pos_profile.sale_view_by_pos_profile]
         sql = """select 
@@ -1347,12 +1400,14 @@ def get_sale_list_table_badge(data):
             customer,
             customer_name,
             phone_number,
-            customer_photo
+            customer_photo,
+            from_reservation
         from `tabSale` 
         where pos_profile in %(pos_profiles)s
         and docstatus = 0"""
         result = frappe.db.sql(sql,{"pos_profiles":data["pos_profile"]},as_dict=1)
-        reservations = get_pos_reservations(data.get("date"))
+        attach_reservation_table_ids(result)
+        reservations = get_pos_reservations(reservation_date_from, reservation_date_to)
         if reservations:
             result.extend(reservations)               
        
@@ -1378,13 +1433,15 @@ def get_sale_list_table_badge(data):
             customer,
             customer_name,
             phone_number,
-            customer_photo
+            customer_photo,
+            from_reservation
         from `tabSale` 
         where pos_profile = %(pos_profile)s
         and docstatus = 0"""
         result = frappe.db.sql(sql,{"pos_profile":data["pos_profile"]},as_dict=1)
+        attach_reservation_table_ids(result)
         
-        reservations = get_pos_reservations()
+        reservations = get_pos_reservations(reservation_date_from, reservation_date_to)
         if reservations:
             result.extend(reservations)       
             

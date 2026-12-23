@@ -387,6 +387,9 @@ def reset_data():
             frappe.db.sql("update `tabLanguage` set enabled =0 where name not in ('kh','en')")
             frappe.db.sql(" update `tabRole` set desk_access = 0 where name = 'Sales User'")
 
+            frappe.db.sql("delete from `tabPOS Reservation Floor Plan`")
+            frappe.db.sql("delete from `tabPOS Reservation Floor Zone`")
+            frappe.db.sql("delete from `tabPOS Reservation Tables`")
             frappe.db.sql("delete from `tabPOS Reservation Item`")
             frappe.db.sql("delete from `tabPOS Reservation`")
             frappe.db.sql("delete from `tabPOS Reservation Status`")

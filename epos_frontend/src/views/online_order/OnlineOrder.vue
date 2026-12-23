@@ -92,6 +92,7 @@ import ComOrderDetail from '@/views/online_order/components/ComOrderDetail.vue';
 import { extractApiError } from '@/views/online_order/utils/orderHelpers';
 import { createToaster ,inject } from '@/plugin';
 
+
 const props = defineProps({
   hideHeader: {
     type: Boolean,
@@ -103,6 +104,7 @@ const emit = defineEmits(['close', 'openSale']);
 const router = useRouter();
 const toast = createToaster({ position: 'top-right' });
 const socket = inject("$socket");
+const gv = inject("$gv");
 
 
 const rootEl = ref(null);
@@ -199,7 +201,9 @@ const visiblePages = computed(() => {
 });
 
 socket.on("NotifyOnlineOrder", async (arg) => { 
+ if(gv.setting.device_setting?.show_online_order==1 &&  (gv.setting.device_setting?.notify_online_order_key||"") != "" &&  arg?.room == gv.setting.device_setting?.notify_online_order_key  ){
   await refreshOrders();
+ }
 });
 
 function notifyResult(type, msg) {

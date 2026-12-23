@@ -150,9 +150,9 @@ def get_use_coupon_transaction_balance_after(transaction_id):
 
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods="POST")
 def change_password(old_password, new_password, confirm_password):
-    from frappe.utils.password import check_password, update_password
+    from frappe.utils.password import check_password
     """Change user password with validation"""
 
     user = frappe.session.user

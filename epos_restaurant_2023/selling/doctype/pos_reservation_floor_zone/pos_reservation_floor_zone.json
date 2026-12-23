@@ -1,0 +1,113 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:table_group",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "table_group",
+  "zone_name",
+  "zone_type",
+  "desktop_size",
+  "column_break_position",
+  "x",
+  "y",
+  "width",
+  "height",
+  "background"
+ ],
+ "fields": [
+  {
+   "fieldname": "table_group",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Table Group",
+   "options": "Table Group",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "zone_name",
+   "fieldtype": "Data",
+   "label": "Zone Name",
+   "reqd": 1
+  },
+  {
+   "default": "dining",
+   "fieldname": "zone_type",
+   "fieldtype": "Select",
+   "label": "Zone Type",
+   "options": "dining\nwindow\nprivate\noutdoor\nbar",
+   "reqd": 1
+  },
+  {
+   "default": "custom",
+   "fieldname": "desktop_size",
+   "fieldtype": "Data",
+   "label": "Desktop Screen Size"
+  },
+  {
+   "fieldname": "column_break_position",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "fieldname": "x",
+   "fieldtype": "Percent",
+   "label": "X Position (%)"
+  },
+  {
+   "default": "1",
+   "fieldname": "y",
+   "fieldtype": "Percent",
+   "label": "Y Position (%)"
+  },
+  {
+   "default": "98",
+   "fieldname": "width",
+   "fieldtype": "Percent",
+   "label": "Width (%)"
+  },
+  {
+   "default": "98",
+   "fieldname": "height",
+   "fieldtype": "Percent",
+   "label": "Height (%)"
+  },
+  {
+   "default": "#f8fafc",
+   "fieldname": "background",
+   "fieldtype": "Data",
+   "label": "Background Color"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "module": "Selling",
+ "name": "POS Reservation Floor Zone",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Sales User",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

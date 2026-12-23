@@ -520,8 +520,10 @@ def check_allow_negative_stock(self):
 
 def set_missing_stock_location_in_products(self):
 	for a in self.sale_products:
-		if not a.stock_location:
-			a.stock_location = self.stock_location
+		# if not a.stock_location:
+		# 	a.stock_location = self.stock_location
+		pos_profile = a.pos_profile if a.pos_profile else self.pos_profile
+		a.stock_location = get_stock_location_by_pos_profile(a.product_code,pos_profile,self.stock_location)
 
 def lock_db(name=None,self=None):
 	if name:

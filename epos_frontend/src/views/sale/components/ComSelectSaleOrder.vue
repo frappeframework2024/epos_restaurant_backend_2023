@@ -26,6 +26,16 @@
                             </div>
 
                             <v-divider class="mb-3" />
+                            <div class="mb-3">
+                                <div class="text-caption text-grey mb-1">{{ $t("Tables") }}</div>
+                                <div class="d-flex flex-wrap ga-1">
+                                    <v-chip v-for="table in getBookingTables(booking)" :key="table.id"
+                                        size="small" :color="table.is_master ? 'primary' : undefined">
+                                        {{ table.tbl_no }}
+                                        <span v-if="table.is_master" class="ml-1">{{ $t("Master") }}</span>
+                                    </v-chip>
+                                </div>
+                            </div>
                             <v-row dense>
                                 <v-col cols="6">
                                     <div class="text-caption text-grey">{{ $t("Arrival Time") }}</div>
@@ -117,9 +127,9 @@ const props = defineProps({
 
 const reservations = computed(() => { return props.params.reservation;    });
 
-
-
-
+function getBookingTables(booking) {
+    return tableLayout.getReservationTables(booking);
+}
 
 async function onPrintAllBill(receipt) {
     if (receipt.pos_receipt_file_name == null) {

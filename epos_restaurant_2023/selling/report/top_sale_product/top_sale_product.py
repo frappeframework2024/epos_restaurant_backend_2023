@@ -30,6 +30,7 @@ def validate(filters):
 def get_columns(filters):
 	return [
 		{"label":"Product Category", "fieldname":"product_category","fieldtype":"Data", "align":"left","sql":"sp.product_category"},
+		{"label":"Unit", "fieldname":"unit","fieldtype":"Data", "align":"left","sql":"sp.unit"},
 		{"label":"Product Code", "fieldname":"product_code","fieldtype":"Link","options":"Product", "align":"left","sql":"sp.product_code"},
 		{"label":"Product Name", "fieldname":"product_name","fieldtype":"Data", "align":"center","sql":"sp.product_name"},
 		{"label":"Total Invoice", "fieldname":"total_invoice","fieldtype":"INT", "align":"center","sql":"COUNT(DISTINCT s.name) as total_invoice"},

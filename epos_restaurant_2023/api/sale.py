@@ -155,6 +155,8 @@ def submit_order(
     
 @frappe.whitelist(methods=["POST"])
 def generate_print_queue(doc,products,print_server_url=None,run_commit = True):
+    print_server_url = (print_server_url or "").strip()
+    
     print_docs = []
 
     new_products = get_products(products)
@@ -284,11 +286,18 @@ def get_full_name():
 def get_products(sale_products):
     products =[] 
     for sp in sale_products:
+        _product_name_kh = sp.get("product_name_kh") or sp.get("product_name")
+        _open_product = ""
+        if frappe.get_cached_value("Product",sp.get("product_code"),"is_open_product")==1:
+            _product_name_kh = sp.get("product_name")
+            _open_product = frappe.get_cached_value("Product",sp.get("product_code"),"product_name_en")
+
         products.append({
             "sale_product_id":sp.get("name"),
             "product_code":sp.get("product_code"),
             "product_name":sp.get("product_name"),
-            "product_name_kh":sp.get("product_name_kh") or sp.get("product_name"),
+            "product_name_kh": _product_name_kh,
+            "open_product":_open_product,
             "quantity":sp.get("quantity"),
             "price":sp.get("price"),
             "unit":sp.get("unit"),
@@ -366,6 +375,13 @@ def print_bill(sale_name="SINV2026-0790", print_server_url=None, print_setting=N
     
     if not print_setting:
         print_setting = get_default_receipt_print_setting(frappe.get_cached_value("Sale", sale_name, "pos_profile"))
+    
+    # Normalize print_setting
+    if isinstance(print_setting, list):
+        print_setting = print_setting[0] if print_setting else {}
+
+    elif not isinstance(print_setting, dict):
+        print_setting = {}
     
     if isinstance(sale_name,str):
         sale_name = [sale_name]

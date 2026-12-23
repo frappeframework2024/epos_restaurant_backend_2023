@@ -35,6 +35,16 @@
                             </div>
 
                             <v-divider class="mb-3" />
+                            <div class="mb-3">
+                                <div class="text-caption text-grey mb-1">{{ $t("Tables") }}</div>
+                                <div class="d-flex flex-wrap ga-1">
+                                    <v-chip v-for="table in getBookingTables(booking)" :key="table.id"
+                                        size="small" :color="table.is_master ? 'primary' : undefined">
+                                        {{ table.tbl_no }}
+                                        <span v-if="table.is_master" class="ml-1">{{ $t("Master") }}</span>
+                                    </v-chip>
+                                </div>
+                            </div>
                             <v-row dense>
                                 <v-col cols="6">
                                     <div class="text-caption text-grey">{{ $t("Arrival Time") }}</div>
@@ -114,6 +124,7 @@
     import { confirm } from '@/utils/dialog';
     const frappe = inject("$frappe");
     const moment = inject("$moment");
+    const tableLayout = inject("$tableLayout");
     const { t: $t } = i18n.global;  
     const toaster = createToaster({ position: 'top-right' });
     const props = defineProps({
@@ -127,8 +138,9 @@
 
     const booking = computed(() => { return props.params.sale;    });
 
-   
-     
+    function getBookingTables(booking) {
+        return tableLayout.getReservationTables(booking);
+    }
 
     const newOrder = () => {       
          emit('resolve',{"action":"new_order"});

@@ -6,6 +6,7 @@ import DigitalCoupon from '@/views/digital-coupon/Home.vue'
 import Transaction from '@/views/digital-coupon/Transaction.vue'
 import MyAccount from '@/views/digital-coupon/MyAccount.vue'
 import ComCouponTransactionDetail from '@/views/digital-coupon/components/ComCouponTransactionDetail.vue'
+import TableBooking from '@/views/table-booking/TableBooking.vue'
 import { useAuth } from "@/hooks/useAuth.js";
 const {isAuthorize} = useAuth()
 const routes = [
@@ -24,6 +25,30 @@ const routes = [
     path: "/embed/server-report",
     name: "ServerReport",
     component: ServerReport,
+    meta: { layout: "BlankLayout" }
+  },
+  {
+    path: "/embed/table-booking",
+    name: "TableBooking",
+    component: TableBooking,
+    meta: { layout: "BlankLayout" }
+  },
+  {
+    path: "/embed/table-booking/live",
+    name: "TableBookingLive",
+    component: TableBooking,
+    meta: { layout: "BlankLayout" }
+  },
+  {
+    path: "/embed/table-booking/design",
+    name: "TableBookingDesign",
+    component: TableBooking,
+    meta: { layout: "BlankLayout" }
+  },
+  {
+    path: "/embed/table-booking/settings",
+    name: "TableBookingSettings",
+    component: TableBooking,
     meta: { layout: "BlankLayout" }
   },
   {

@@ -41,6 +41,7 @@ import ConfirmDialog from 'primevue/confirmdialog';
 import { ref } from 'vue';
 
 import createPaywaySocket from './utils/paywaysocketio';
+import { saleDetailDialog } from '@/utils/dialog';
 
 
 import Sale from "./providers/sale"; 
@@ -342,7 +343,17 @@ function onLogout() {
  
 
 const actionListeningHandler = async function (e) {
-	if (e.isTrusted && e.data.action) {
+	if (
+		e.isTrusted &&
+		e.origin === window.location.origin &&
+		e.data?.action === "view_sale_detail" &&
+		typeof e.data.name === "string" &&
+		e.data.name.trim()
+	) {
+		saleDetailDialog({ name: e.data.name.trim() });
+		return;
+	}
+	if (e.isTrusted && e.data?.action) {
 		if(e.data.action=="show_error"){
 			toast.error(e.data.message)
 		}

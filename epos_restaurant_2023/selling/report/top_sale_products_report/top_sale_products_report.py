@@ -110,7 +110,7 @@ def get_columns(filters):
  
  
 def get_conditions(filters,group_filter=None):
-	conditions = " 1 = 1 and b.is_foc = 0"
+	conditions = " 1 = 1 "
 
 	start_date = filters.start_date
 	end_date = filters.end_date
@@ -304,6 +304,17 @@ def get_report_field(filters):
 	fields.append({"label":"Quantity","short_label":"Qty", "fieldname":"quantity","fieldtype":"Float","indicator":"Grey","precision":2, "align":"center","chart_color":"#FF8A65","sql_expression":"SUM(a.quantity)"})
 	fields.append({"label":"Sub Total", "short_label":"Sub To.", "fieldname":"sub_total","fieldtype":"Currency","indicator":"Grey","precision":None, "align":"right","chart_color":"#dd5574","sql_expression":"SUM(a.sub_total)"})
 	fields.append({"label":"Discount", "short_label":"Disc.", "fieldname":"discount_amount","fieldtype":"Currency","indicator":"Grey","precision":None, "align":"right","chart_color":"#dd5574","sql_expression":"SUM(a.total_discount)"})
+	fields.append({
+    "label": "FOC",
+    "short_label": "FOC",
+    "fieldname": "total_foc",
+    "fieldtype": "Float",
+    "indicator": "Grey",
+    "precision": 0,
+    "align": "right",
+    "chart_color": "#dd5574",
+    "sql_expression": "SUM(CASE WHEN b.is_foc = 1 THEN a.quantity ELSE 0 END)"
+})
 	fields.append({"label":"Tax", "short_label":"Tax", "fieldname":"total_tax","fieldtype":"Currency","indicator":"Grey","precision":None, "align":"right","chart_color":"#dd5574","sql_expression":"SUM(a.total_tax)"})
 	fields.append({"label":"Amount", "short_label":"Amt", "fieldname":"amount","fieldtype":"Currency","indicator":"Red","precision":None, "align":"right","chart_color":"#2E7D32","sql_expression":"SUM(a.total_revenue)"})
 	fields.append({"label":"Cost", "short_label":"Cost", "fieldname":"cost","fieldtype":"Currency","indicator":"Red","precision":None, "align":"right","chart_color":"#2E7D32","sql_expression":"SUM(a.cost*a.quantity)"})

@@ -14,6 +14,9 @@ def get_sale_detail(sale_name):
 
 @frappe.whitelist(methods="POST")
 def submit_order(data=None,print_request_bill=False,print_server_url=None,print_setting=None):
+    message = f"{data}\nprint_request_bill:{print_request_bill}\nprint_server_url:[{print_server_url}]\nprint_setting:{print_setting}"
+    frappe.log_error(title="Submit Order Log", message=message)
+
     result = sale.submit_order(data=data,print_request_bill=print_request_bill,print_server_url=print_server_url,print_setting = print_setting)
     return result
 

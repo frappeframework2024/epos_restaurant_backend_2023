@@ -11,6 +11,17 @@ const { t: $t } = i18n.global;
 
 const toaster = createToaster({ position: "top-right" });
 
+function getSalesForTable(data, group, table) {
+    return data.filter((row) => {
+        if (row.is_reservation || row.from_reservation) {
+            const tableIds = row.reservation_table_ids || [row.table_id];
+            return tableIds.some((tableId) => tableId == table.id);
+        }
+
+        return row.tbl_group == group.table_group && row.table_id == table.id;
+    });
+}
+
 export default class TableLayout {
     
     constructor() {
@@ -55,7 +66,7 @@ export default class TableLayout {
             const data = resp.message;
             parent.table_groups.forEach(function (g) {
                 g.tables.forEach(function (t) { 
-                    t.sales = data.filter(r => r.tbl_group == g.table_group && r.table_id == t.id)
+                    t.sales = getSalesForTable(data, g, t)
                     if (t.sales.length > 0) {
                         let priority =  t.sales.sort((a, b) => a.sale_status_priority - b.sale_status_priority)[0];
                         t.guest_cover = t.sales.reduce((n, r) => n + r.guest_cover, 0)
@@ -77,7 +88,7 @@ export default class TableLayout {
             if(parent.tempTableGroups){
                 parent.tempTableGroups.forEach(function (g) {
                     g.tables.forEach(function (t) {
-                        t.sales = data.filter(r => r.tbl_group == g.table_group && r.table_id == t.id)
+                        t.sales = getSalesForTable(data, g, t)
                         if (t.sales.length > 0) {
                             let priority =  t.sales.sort((a, b) => a.sale_status_priority - b.sale_status_priority)[0];
                             t.guest_cover = t.sales.reduce((n, r) => n + r.guest_cover, 0)
@@ -99,6 +110,26 @@ export default class TableLayout {
             this.saleList = data;
             this.saleLoading = false;
         }) 
+    }
+
+    getReservationTables(reservation) {
+        const masterTableId = String(reservation.table_id || "");
+        const tableIds = [...new Set(
+            [reservation.table_id, ...(reservation.reservation_table_ids || [])]
+                .filter(Boolean)
+                .map(tableId => String(tableId))
+        )];
+        const tables = [...(this.table_groups || []), ...(this.tempTableGroups || [])]
+            .flatMap(group => group.tables || []);
+
+        return tableIds.map(tableId => {
+            const table = tables.find(item => String(item.id) === tableId);
+            return {
+                id: tableId,
+                tbl_no: table?.tbl_no || (tableId === masterTableId ? reservation.tbl_number : tableId),
+                is_master: tableId === masterTableId,
+            };
+        });
     }
 
 

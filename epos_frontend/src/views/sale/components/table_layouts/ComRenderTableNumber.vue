@@ -4,10 +4,16 @@
             v-bind:style="{ 'background-image': 'url(' + g.background + ')', 'min-height': `calc(100vh - ${!tableStatusColor && tableLayout.table_groups.length <= 1 ? 118 : 174}px)`, 'background-size': '100% 100%', 'min-width': 'calc(100vw - 0px)' }"
             class="bg-center overflow-auto relative table-bg" v-if="!mobile">
             <!-- <v-img :src="g.background" alt="Table Plan Background" aspect-ratio="16/9" class="elevation-3" :lazy-src="g.background"></v-img> -->
+            <svg class="table-reservation-connections" :width="getGroupCanvasSize(g).width"
+                :height="getGroupCanvasSize(g).height" aria-hidden="true">
+                <line v-for="connection in getReservationConnections(g)" :key="connection.key"
+                    :x1="connection.x1" :y1="connection.y1" :x2="connection.x2" :y2="connection.y2"
+                    stroke="#536dfe" stroke-width="3" stroke-dasharray="0 8" stroke-linecap="round" />
+            </svg>
             <template v-for="(t, index) in g.tables" :key="index">
            
                 <div   v-bind:style="{ 'height': t.h + 'px', 'width': t.w + 'px', 'left': t.x + 'px', 'top': t.y + 'px', 'background-color': t.background_color, 'position': 'absolute', 'box-sizing': 'border-box','border-radius':t.shape == 'Circle' ? '' : '10px' }"
-                    class="text-center text-gray-100 cursor-pointer" :class="t.shape == 'Circle' ? 'shape-circle' : ''"
+                    class="text-center text-gray-100 cursor-pointer table-layout-table" :class="t.shape == 'Circle' ? 'shape-circle' : ''"
                     @click="onTableClick(t)">
                     <v-badge :content="t.sales?.length" color="error" style="float: right;"
                         v-if="t.sales?.length > 1"></v-badge>
@@ -15,20 +21,25 @@
                         <div>
                             <div :style="{ fontSize: (t.font_size || 15) + 'px' }">
                                 <span class="font-bold">{{ t.tbl_no }}</span>
-                                <span v-if="t.guest_cover">({{t.guest_cover }} )</span>
+                                <v-chip v-if="isReservationMaster(t)" size="x-small" color="white"
+                                    class="ml-1 text-red-darken-2">{{ $t("Master") }}</v-chip>
+                                <span v-if="t.guest_cover && showReservationDetails(t)">({{t.guest_cover }} )</span>
                             </div>
                             <div v-if="t.grand_total && gv.setting.show_total_amount_on_table">
                                 <CurrencyFormat :value="t.grand_total"></CurrencyFormat>
                             </div>
-                            <div class="text-xs" v-if="t.customer_name && t.customer_name != 'General' && t.sales?.length > 0">
+                            <div class="text-xs" v-if="t.customer_name && t.customer_name != 'General' && t.sales?.length > 0 && showReservationDetails(t)">
                                  {{ t.customer_name }}
                                  <template v-if="t.phone_number">
                                     <br/>
                                     {{ (t.phone_number ||"") != "" ? (t.phone_number ||"")  : "" }}
                                  </template>
                             </div> 
+                            <div v-else-if="getTableReservation(t)" class="text-xs">
+                                {{ getLinkedTableStatus(t) }}
+                            </div>
 
-                             <div v-if="t.creation && gv.setting.show_time_ago_on_table" class="text-xs">                                
+                             <div v-if="t.creation && gv.setting.show_time_ago_on_table && showReservationDetails(t)" class="text-xs">
                                 <template v-if="t.is_reservation">                                    
                                     
                                     {{ getTimeFormat(t.creation) }}
@@ -57,21 +68,26 @@
                             <div>
                                 <div :style="{ fontSize: (t.font_size || 15) + 'px' }">
                                     <span class="font-bold">{{ t.tbl_no }}</span>
-                                    <span v-if="t.guest_cover">({{ t.guest_cover }})</span>
+                                    <v-chip v-if="isReservationMaster(t)" size="x-small" color="white"
+                                        class="ml-1 text-red-darken-2">{{ $t("Master") }}</v-chip>
+                                    <span v-if="t.guest_cover && showReservationDetails(t)">({{ t.guest_cover }})</span>
                                 </div> 
                                 <div v-if="t.grand_total && gv.setting.show_total_amount_on_table">
                                     <CurrencyFormat :value="t.grand_total"></CurrencyFormat>
                                 </div>
 
-                                 <div class="text-xs" v-if="t.customer_name && t.customer_name != 'General' && t.sales?.length > 0">
+                                 <div class="text-xs" v-if="t.customer_name && t.customer_name != 'General' && t.sales?.length > 0 && showReservationDetails(t)">
                                     {{ t.customer_name }}
                                     <template v-if="t.phone_number">
                                         <br/>
                                         {{ (t.phone_number ||"") != "" ? (t.phone_number ||"")  : "" }}
                                     </template>
                                 </div> 
+                                <div v-else-if="getTableReservation(t)" class="text-xs">
+                                    {{ getLinkedTableStatus(t) }}
+                                </div>
 
-                                <div v-if="t.creation && gv.setting.show_time_ago_on_table" class="text-xs">                                
+                                <div v-if="t.creation && gv.setting.show_time_ago_on_table && showReservationDetails(t)" class="text-xs">
                                     <template v-if="t.is_reservation">                                    
                                         
                                         {{ getTimeFormat(t.creation) }}
@@ -110,6 +126,103 @@ const call = frappe.call();
 const db = frappe.db();
 const is_processing = ref(false)
 tableLayout.tab = localStorage.getItem("__tblLayoutIndex"); 
+
+function getReservationConnections(group) {
+    const tables = group.tables || [];
+    const tablesById = new Map(tables.map(table => [String(table.id), table]));
+    const connections = [];
+
+    for (const table of tables) {
+        for (const reservation of table.sales || []) {
+            if ((!reservation.is_reservation && !reservation.from_reservation) || !reservation.name) {
+                continue;
+            }
+
+            const anchorId = reservation.table_id || table.id;
+            if (String(anchorId) !== String(table.id)) {
+                continue;
+            }
+
+            const anchor = tablesById.get(String(anchorId));
+            if (!anchor) {
+                continue;
+            }
+
+            const relatedTableIds = new Set(reservation.reservation_table_ids || []);
+            relatedTableIds.add(anchorId);
+
+            for (const relatedTableId of relatedTableIds) {
+                if (String(relatedTableId) === String(anchorId)) {
+                    continue;
+                }
+
+                const relatedTable = tablesById.get(String(relatedTableId));
+                if (!relatedTable) {
+                    continue;
+                }
+
+                const dx = Number(relatedTable.x) + Number(relatedTable.w) / 2
+                    - Number(anchor.x) - Number(anchor.w) / 2;
+                const dy = Number(relatedTable.y) + Number(relatedTable.h) / 2
+                    - Number(anchor.y) - Number(anchor.h) / 2;
+                if (dx === 0 && dy === 0) {
+                    continue;
+                }
+
+                const start = getTableEdgePoint(anchor, dx, dy);
+                const end = getTableEdgePoint(relatedTable, -dx, -dy);
+                connections.push({
+                    key: `${reservation.from_reservation || reservation.name}:${anchorId}:${relatedTableId}`,
+                    x1: start.x,
+                    y1: start.y,
+                    x2: end.x,
+                    y2: end.y,
+                });
+            }
+        }
+    }
+
+    return connections;
+}
+
+function getTableEdgePoint(table, dx, dy) {
+    const centerX = Number(table.x) + Number(table.w) / 2;
+    const centerY = Number(table.y) + Number(table.h) / 2;
+    const halfWidth = Number(table.w) / 2;
+    const halfHeight = Number(table.h) / 2;
+    const scale = table.shape === "Circle"
+        ? 1 / Math.sqrt((dx / halfWidth) ** 2 + (dy / halfHeight) ** 2)
+        : 1 / Math.max(Math.abs(dx) / halfWidth, Math.abs(dy) / halfHeight);
+
+    return {
+        x: centerX + dx * scale,
+        y: centerY + dy * scale,
+    };
+}
+
+function getTableReservation(table) {
+    return (table.sales || []).find(sale => sale.is_reservation || sale.from_reservation);
+}
+
+function getLinkedTableStatus(table) {
+    return getTableReservation(table)?.is_reservation ? $t("Reserved") : $t("Occupied");
+}
+
+function isReservationMaster(table) {
+    const reservation = getTableReservation(table);
+    return reservation && String(reservation.table_id) === String(table.id);
+}
+
+function showReservationDetails(table) {
+    return !getTableReservation(table) || isReservationMaster(table);
+}
+
+function getGroupCanvasSize(group) {
+    return (group.tables || []).reduce((size, table) => ({
+        width: Math.max(size.width, Number(table.x) + Number(table.w)),
+        height: Math.max(size.height, Number(table.y) + Number(table.h)),
+    }), { width: 1920, height: 1080 });
+}
 
 function getTimeDifference(date) {
     const now = Date.now();
@@ -424,6 +537,19 @@ async function reservationProductConvert(reservation) {
 
 </script>
 <style scoped>
+.table-reservation-connections {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.table-layout-table {
+    z-index: 1;
+}
+
 .shape-circle {
     border-radius: 100%;
 }

@@ -31,30 +31,29 @@
                 />
             </div>
              
-            <Button :loading="loading" @click="changePassword" :label="t('Change Password')" class="w-full" severity="success"/>
+            <Button type="submit" :loading="loading" :label="t('Change Password')" class="w-full" severity="success"/>
        </form>
     </div> 
 </template>
 
 <script setup>
 import {ref} from 'vue'
-import { getApi,inject } from "@/plugin";
+import { postApi,inject } from "@/plugin";
  import Button from 'primevue/button';
 
 const oldPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
-const getpass = ref('')
 const loading = ref(false)
 const dialogRef = inject('dialogRef')
 
 async function changePassword(){
     loading.value = true;
-   await getApi("management_coupon.change_password", {
+   await postApi("management_coupon.change_password", {
         old_password: oldPassword.value,
         new_password: newPassword.value,
         confirm_password: confirmPassword.value
-    })
+    }, '', false)
     .then(result => {
        dialogRef.value.close()
        app.showSuccess("Change Password Success!!")

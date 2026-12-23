@@ -1774,7 +1774,7 @@ export default class Sale {
                 if (this.getPrintServerUrl()) {
                     if (this.sale.sale_status != "Hold Order") {
                         doc.sale_products.filter(r => r.sale_product_status == "New").forEach(x => {
-                            x.sale_product_status = "Submitted";
+                            // x.sale_product_status = "Submitted";
                         });
                     }
                  

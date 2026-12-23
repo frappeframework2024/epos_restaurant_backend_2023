@@ -30,6 +30,21 @@ export function getDocList(doctype, option){
         });
     })
 }
+
+export function createDoc(doctype, data){
+    const frappe = new FrappeApp()
+    const db = frappe.db()
+    return new Promise((resolve, reject)=>{
+        db.createDoc(doctype, data)
+        .then((doc) => {
+            resolve(doc)
+        })
+        .catch((error) => {
+            handleServerMessage(error)
+            reject(error)
+        })
+    })
+}
  
 export function getCount(doctype, filters){
     const frappe = new FrappeApp()
@@ -45,14 +60,16 @@ export function getCount(doctype, filters){
         });
     })
 }
-export function updateDoc(doctype, name, data, message){
+export function updateDoc(doctype, name, data, message, show_success_message=true){
     const frappe = new FrappeApp()
     const db = frappe.db()
     return new Promise((resolve, reject)=>{
         db.updateDoc(doctype, name, data)
         .then((doc) => {
             resolve(doc)
-            window.postMessage('show_success|' + `${message ? message : 'Update successful'}`, '*')
+            if(show_success_message){
+                window.postMessage('show_success|' + `${message ? message : 'Update successful'}`, '*')
+            }
         })
         .catch((error) => {
             
@@ -187,7 +204,20 @@ export function postReservationStay(docname,data,update_docs){
             reject(err)
         }) 
     })
-    
+}
+function callFrappeWorkflow(method, params) {
+    const frappe = new FrappeApp()
+    const call = frappe.call()
+    return call.post(method, params).catch((error) => {
+        handleServerMessage(error)
+        throw error
+    })
+}
+export function getWorkflowTransitions(doc) {
+    return callFrappeWorkflow('frappe.model.workflow.get_transitions', { doc })
+}
+export function applyWorkflow(doc, action) {
+    return callFrappeWorkflow('frappe.model.workflow.apply_workflow', { doc, action })
 }
 export function deleteApi(api, params = Object, message){
     const frappe = new FrappeApp()

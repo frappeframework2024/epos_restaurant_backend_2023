@@ -1,0 +1,42 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-12-10 09:38:18.122520",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "table_id",
+  "table_number"
+ ],
+ "fields": [
+  {
+   "fieldname": "table_id",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Table",
+   "options": "Tables Number"
+  },
+  {
+   "fetch_from": "table_id.tbl_number",
+   "fieldname": "table_number",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Table Number",
+   "print_hide": 1,
+   "report_hide": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-10 09:46:09.146097",
+ "modified_by": "Administrator",
+ "module": "Selling",
+ "name": "POS Reservation Tables",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
